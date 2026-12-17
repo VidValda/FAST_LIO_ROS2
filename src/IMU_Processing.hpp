@@ -46,6 +46,7 @@ class ImuProcess
   void set_acc_cov(const V3D &scaler);
   void set_gyr_bias_cov(const V3D &b_g);
   void set_acc_bias_cov(const V3D &b_a);
+  void set_gravity_align(bool align);
   Eigen::Matrix<double, 12, 12> Q;
   void Process(const MeasureGroup &meas,  esekfom::esekf<state_ikfom, 12, input_ikfom> &kf_state, PointCloudXYZI::Ptr pcl_un_);
 
@@ -73,6 +74,7 @@ class ImuProcess
   V3D mean_acc;
   V3D mean_gyr;
   V3D angvel_last;
+  bool gravity_align_ = false;
   V3D acc_s_last;
   double start_timestamp_;
   double last_lidar_end_time_;
@@ -153,6 +155,11 @@ void ImuProcess::set_acc_bias_cov(const V3D &b_a)
   cov_bias_acc = b_a;
 }
 
+void ImuProcess::set_gravity_align(bool align)
+{
+  gravity_align_ = align;
+}
+
 void ImuProcess::IMU_init(const MeasureGroup &meas, esekfom::esekf<state_ikfom, 12, input_ikfom> &kf_state, int &N)
 {
   /** 1. initializing the gravity, gyro bias, acc and gyro covariance
@@ -191,6 +198,11 @@ void ImuProcess::IMU_init(const MeasureGroup &meas, esekfom::esekf<state_ikfom, 
   }
   state_ikfom init_state = kf_state.get_x();
   init_state.grav = S2(- mean_acc / mean_acc.norm() * G_m_s2);
+  if (gravity_align_)
+  {
+    init_state.grav = S2(V3D(0.0, 0.0, -G_m_s2));
+    init_state.rot = SO3(Eigen::Quaterniond::FromTwoVectors(mean_acc.normalized(), V3D(0.0, 0.0, 1.0)));
+  }
   
   //state_inout.rot = Eye3d; // Exp(mean_acc.cross(V3D(0, 0, -1 / scale_gravity)));
   init_state.bg  = mean_gyr;
